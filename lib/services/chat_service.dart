@@ -1,6 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:vibration/vibration.dart';
 
 class ChatService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -388,12 +387,20 @@ class ChatService {
       return 0;
     }
   }
+
   // --- CHAT REQUESTS ---
   Future<void> sendChatRequest(String targetUserId) async {
     final currentUserId = _auth.currentUser!.uid;
-    final currentUsername = await _firestore.collection('users').doc(currentUserId).get().then((doc) => doc['username']);
+    final currentUsername = await _firestore
+        .collection('users')
+        .doc(currentUserId)
+        .get()
+        .then((doc) => doc['username']);
 
-    await _firestore.collection('chat_requests').doc('${currentUserId}_$targetUserId').set({
+    await _firestore
+        .collection('chat_requests')
+        .doc('${currentUserId}_$targetUserId')
+        .set({
       'fromId': currentUserId,
       'fromName': currentUsername,
       'toId': targetUserId,
@@ -403,27 +410,39 @@ class ChatService {
   }
 
   Future<void> respondToChatRequest(String requestId, bool accept) async {
-    final doc = await _firestore.collection('chat_requests').doc(requestId).get();
+    final doc =
+        await _firestore.collection('chat_requests').doc(requestId).get();
     if (!doc.exists) return;
-    
+
     if (accept) {
       final fromId = doc['fromId'];
       final toId = doc['toId'];
-      
+
       await getOrCreatePrivateChat(fromId);
-      await _firestore.collection('chat_requests').doc(requestId).update({'status': 'accepted'});
+      await _firestore
+          .collection('chat_requests')
+          .doc(requestId)
+          .update({'status': 'accepted'});
     } else {
-      await _firestore.collection('chat_requests').doc(requestId).update({'status': 'denied'});
+      await _firestore
+          .collection('chat_requests')
+          .doc(requestId)
+          .update({'status': 'denied'});
     }
   }
 
   // --- SHAKE SIGNAL ---
   Future<void> sendShake(String chatId, bool isPrivate) async {
     final user = _auth.currentUser!;
-    final username = await _firestore.collection('users').doc(user.uid).get().then((doc) => doc['username']);
-    
-    final Path = isPrivate ? 'private_chats/$chatId/messages' : 'rooms/$chatId/messages';
-    
+    final username = await _firestore
+        .collection('users')
+        .doc(user.uid)
+        .get()
+        .then((doc) => doc['username']);
+
+    final Path =
+        isPrivate ? 'private_chats/$chatId/messages' : 'rooms/$chatId/messages';
+
     await _firestore.collection(Path).add({
       'type': 'shake',
       'senderId': user.uid,
@@ -434,7 +453,8 @@ class ChatService {
   }
 
   // --- REPORTING ---
-  Future<void> sendReport(String reportedUserId, String reason, String roomId) async {
+  Future<void> sendReport(
+      String reportedUserId, String reason, String roomId) async {
     final user = _auth.currentUser!;
     await _firestore.collection('reports').add({
       'reportedUserId': reportedUserId,

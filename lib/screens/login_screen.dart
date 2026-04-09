@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import '../services/auth_service.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -27,7 +26,8 @@ class _LoginScreenState extends State<LoginScreen> {
           SnackBar(
             content: const Text('Por favor ingresa un nombre de usuario'),
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             backgroundColor: Colors.redAccent,
           ),
         );
@@ -41,15 +41,18 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       // 1. Iniciar sesión primero para tener permisos de lectura en Firestore
       await _auth.signInAnonymously();
-      
+
       // 2. Verificar disponibilidad después de estar autenticado
-      final isAvailable = await _auth.isUsernameAvailable(_usernameController.text.trim());
+      final isAvailable =
+          await _auth.isUsernameAvailable(_usernameController.text.trim());
       if (!isAvailable) {
-        await _auth.signOut(); // Si el nombre no está disponible, cerramos sesión
+        await _auth
+            .signOut(); // Si el nombre no está disponible, cerramos sesión
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Este nombre de usuario ya está en uso. Por favor elige otro.'),
+              content: Text(
+                  'Este nombre de usuario ya está en uso. Por favor elige otro.'),
               backgroundColor: Colors.orange,
             ),
           );
@@ -128,7 +131,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 48),
-                  
+
                   // Login Card
                   Card(
                     color: Colors.white.withOpacity(0.9),
@@ -160,7 +163,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               hintText: 'Ej. JuanPerez',
                               filled: true,
                               fillColor: Colors.grey.shade50,
-                              prefixIcon: Icon(Icons.person_outline, color: colorScheme.primary),
+                              prefixIcon: Icon(Icons.person_outline,
+                                  color: colorScheme.primary),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
                                 borderSide: BorderSide.none,
@@ -171,7 +175,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(color: colorScheme.primary, width: 2),
+                                borderSide: BorderSide(
+                                    color: colorScheme.primary, width: 2),
                               ),
                             ),
                             enabled: !_isLoading,
@@ -191,10 +196,13 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ),
                               child: _isLoading
-                                  ? const CircularProgressIndicator(color: Colors.white)
+                                  ? const CircularProgressIndicator(
+                                      color: Colors.white)
                                   : const Text(
                                       'Entrar ahora',
-                                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                      style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold),
                                     ),
                             ),
                           ),
