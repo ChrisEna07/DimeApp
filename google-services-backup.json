@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "528698146620",
+    "project_id": "dimeapp-by-chrizdev",
+    "storage_bucket": "dimeapp-by-chrizdev.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:528698146620:android:69e8c4deaf55ff400fe839",
+        "android_client_info": {
+          "package_name": "com.chrizdev.dimeapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBHRpMj6r2mSF7UQpa-Z-0MdIFKqSXTvBQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
