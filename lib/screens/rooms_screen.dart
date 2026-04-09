@@ -18,24 +18,28 @@ class _RoomsScreenState extends State<RoomsScreen> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final ChatService _chatService = ChatService();
-  
+
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('DimeApp', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+          title: const Text('DimeApp'),
           actions: [
             IconButton(
-              icon: const Icon(Icons.admin_panel_settings, color: Colors.orange, size: 28), 
-              onPressed: _showAdminLoginDialog,
-              tooltip: 'Panel de Administración',
-            ),
+                icon: const Icon(Icons.search),
+                onPressed: _showSearchUserDialog),
             IconButton(
-              icon: const Icon(Icons.person), 
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const ProfileScreen())),
-            ),
+                icon: const Icon(Icons.admin_panel_settings,
+                    color: Colors.orange),
+                onPressed: _checkAdminPassword),
+            IconButton(
+                icon: const Icon(Icons.person),
+                onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (context) => const ProfileScreen()))),
           ],
           bottom: const TabBar(
             tabs: [
@@ -57,30 +61,26 @@ class _RoomsScreenState extends State<RoomsScreen> {
   Widget _buildRoomsTab() {
     final user = _auth.currentUser!;
     return StreamBuilder<QuerySnapshot>(
-      stream: _firestore.collection('rooms').where('members', arrayContains: user.uid).snapshots(),
+      stream: _firestore
+          .collection('rooms')
+          .where('members', arrayContains: user.uid)
+          .snapshots(),
       builder: (context, snapshot) {
-        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        if (!snapshot.hasData)
+          return const Center(child: CircularProgressIndicator());
         final rooms = snapshot.data!.docs;
-        
-        if (rooms.isEmpty) {
-          return const Center(child: Text('No estás unido a ninguna sala.'));
-        }
-
         return ListView.builder(
           itemCount: rooms.length,
           itemBuilder: (context, index) {
             final room = rooms[index];
-            return Card(
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: Theme.of(context).primaryColor.withOpacity(0.1),
-                  child: Text(room['name'][0].toUpperCase()),
-                ),
-                title: Text(room['name'], style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: const Text('Toca para entrar a la sala'),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => ChatScreen(roomId: room.id, roomName: room['name']))),
-              ),
+            return ListTile(
+              leading: CircleAvatar(child: Text(room['name'][0])),
+              title: Text(room['name']),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (context) =>
+                          ChatScreen(roomId: room.id, roomName: room['name']))),
             );
           },
         );
@@ -94,31 +94,40 @@ class _RoomsScreenState extends State<RoomsScreen> {
       children: [
         // Solicitudes Pendientes
         StreamBuilder<QuerySnapshot>(
-          stream: _firestore.collection('chat_requests').where('toId', isEqualTo: user.uid).where('status', isEqualTo: 'pending').snapshots(),
+          stream: _firestore
+              .collection('chat_requests')
+              .where('toId', isEqualTo: user.uid)
+              .where('status', isEqualTo: 'pending')
+              .snapshots(),
           builder: (context, snapshot) {
-            if (!snapshot.hasData || snapshot.data!.docs.isEmpty) return const SizedBox.shrink();
+            if (!snapshot.hasData || snapshot.data!.docs.isEmpty)
+              return const SizedBox.shrink();
             final requests = snapshot.data!.docs;
             return Container(
-              margin: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.orange.shade50,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.orange.shade200),
-              ),
+              color: Colors.blue.shade50,
               child: ExpansionTile(
-                title: Text('Nuevas solicitudes de chat (${requests.length})', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.orange)),
-                leading: const Icon(Icons.person_add, color: Colors.orange),
-                children: requests.map((req) => ListTile(
-                  title: Text(req['fromName'], style: const TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('Quiere iniciar un chat contigo'),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(icon: const Icon(Icons.check_circle, color: Colors.green), onPressed: () => _chatService.respondToChatRequest(req.id, true)),
-                      IconButton(icon: const Icon(Icons.cancel, color: Colors.red), onPressed: () => _chatService.respondToChatRequest(req.id, false)),
-                    ],
-                  ),
-                )).toList(),
+                title: Text('Solicitudes de chat (${requests.length})',
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                children: requests
+                    .map((req) => ListTile(
+                          title: Text(req['fromName']),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                  icon: const Icon(Icons.check,
+                                      color: Colors.green),
+                                  onPressed: () => _chatService
+                                      .respondToChatRequest(req.id, true)),
+                              IconButton(
+                                  icon: const Icon(Icons.close,
+                                      color: Colors.red),
+                                  onPressed: () => _chatService
+                                      .respondToChatRequest(req.id, false)),
+                            ],
+                          ),
+                        ))
+                    .toList(),
               ),
             );
           },
@@ -126,43 +135,34 @@ class _RoomsScreenState extends State<RoomsScreen> {
         // Chats Activos
         Expanded(
           child: StreamBuilder<QuerySnapshot>(
-            stream: _firestore.collection('private_chats').where('members', arrayContains: user.uid).snapshots(),
+            stream: _firestore
+                .collection('private_chats')
+                .where('members', arrayContains: user.uid)
+                .snapshots(),
             builder: (context, snapshot) {
-              if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+              if (!snapshot.hasData)
+                return const Center(child: CircularProgressIndicator());
               final chats = snapshot.data!.docs;
-
-              if (chats.isEmpty) {
-                return const Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.chat_bubble_outline, size: 64, color: Colors.grey),
-                      SizedBox(height: 16),
-                      Text('No tienes chats privados todavía.\n¡Ve a contactos para iniciar uno!', textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)),
-                    ],
-                  ),
-                );
-              }
-
               return ListView.builder(
-                padding: const EdgeInsets.symmetric(vertical: 8),
                 itemCount: chats.length,
                 itemBuilder: (context, index) {
                   final chat = chats[index];
-                  final otherId = (chat['members'] as List).firstWhere((id) => id != user.uid);
+                  final otherId = (chat['members'] as List)
+                      .firstWhere((id) => id != user.uid);
                   return FutureBuilder<DocumentSnapshot>(
                     future: _firestore.collection('users').doc(otherId).get(),
                     builder: (context, userSnap) {
-                      final name = userSnap.data?['username'] ?? 'Usuario...';
-                      final photoUrl = userSnap.data?['photoUrl'];
+                      final name = userSnap.data?['username'] ?? 'Cargando...';
                       return ListTile(
-                        leading: CircleAvatar(
-                          backgroundImage: photoUrl != null ? NetworkImage(photoUrl) : null,
-                          child: photoUrl == null ? const Icon(Icons.person) : null,
-                        ),
-                        title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text(userSnap.data?['status'] ?? 'Sin estado'),
-                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => PrivateChatScreen(chatId: chat.id, otherUsername: name, otherUserId: otherId))),
+                        leading: const CircleAvatar(child: Icon(Icons.person)),
+                        title: Text(name),
+                        onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (context) => PrivateChatScreen(
+                                    chatId: chat.id,
+                                    otherUsername: name,
+                                    otherUserId: otherId))),
                       );
                     },
                   );
@@ -175,41 +175,70 @@ class _RoomsScreenState extends State<RoomsScreen> {
     );
   }
 
-  void _showAdminLoginDialog() {
+  void _showSearchUserDialog() {
+    final controller = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Buscar por ID de usuario'),
+        content: TextField(
+            controller: controller,
+            decoration:
+                const InputDecoration(hintText: 'Ingresa el ID del usuario')),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar')),
+          ElevatedButton(
+              onPressed: () async {
+                final userDoc = await _firestore
+                    .collection('users')
+                    .doc(controller.text.trim())
+                    .get();
+                if (userDoc.exists) {
+                  await _chatService.sendChatRequest(controller.text.trim());
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Solicitud enviada')));
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Usuario no encontrado')));
+                }
+              },
+              child: const Text('Enviar Solicitud')),
+        ],
+      ),
+    );
+  }
+
+  void _checkAdminPassword() {
     final TextEditingController passwordController = TextEditingController();
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.lock, color: Colors.orange),
-            SizedBox(width: 10),
-            Text('Acceso Admin'),
-          ],
-        ),
+        title: const Text('Panel de Control'),
         content: TextField(
           controller: passwordController,
           obscureText: true,
-          decoration: const InputDecoration(
-            labelText: 'Contraseña del sistema',
-            hintText: 'Ingresa ChrizDev073008',
-            border: OutlineInputBorder(),
-          ),
+          decoration: const InputDecoration(labelText: 'Contraseña Admin'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.orange, foregroundColor: Colors.white),
             onPressed: () {
               if (passwordController.text == 'ChrizDev073008') {
                 Navigator.pop(context);
-                Navigator.push(context, MaterialPageRoute(builder: (context) => const AdminScreen()));
+                Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (context) => const AdminScreen()));
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Contraseña incorrecta'), backgroundColor: Colors.red),
-                );
+                    const SnackBar(content: Text('Clave incorrecta')));
               }
-            }, 
+            },
             child: const Text('Entrar'),
           ),
         ],
