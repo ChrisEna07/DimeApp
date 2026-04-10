@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../services/chat_service.dart';
 
 class AdminScreen extends StatefulWidget {
   const AdminScreen({super.key});
@@ -11,7 +10,6 @@ class AdminScreen extends StatefulWidget {
 
 class _AdminScreenState extends State<AdminScreen> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final ChatService _chatService = ChatService();
 
   @override
   Widget build(BuildContext context) {
@@ -19,31 +17,27 @@ class _AdminScreenState extends State<AdminScreen> {
       length: 3,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Panel de Control Admin'),
-          backgroundColor: Colors.redAccent,
-          foregroundColor: Colors.white,
+          title: const Text('Panel Administrativo'),
           bottom: const TabBar(
             tabs: [
               Tab(text: 'Usuarios', icon: Icon(Icons.people)),
-              Tab(text: 'Salas', icon: Icon(Icons.meeting_room)),
+              Tab(text: 'Salas', icon: Icon(Icons.groups)),
               Tab(text: 'Reportes', icon: Icon(Icons.report)),
             ],
-            labelColor: Colors.white,
-            unselectedLabelColor: Colors.white70,
           ),
         ),
         body: TabBarView(
           children: [
-            _buildUsersList(),
-            _buildRoomsList(),
-            _buildReportsList(),
+            _buildUsersTab(),
+            _buildRoomsTab(),
+            _buildReportsTab(),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildUsersList() {
+  Widget _buildUsersTab() {
     return StreamBuilder<QuerySnapshot>(
       stream: _firestore.collection('users').snapshots(),
       builder: (context, snapshot) {
@@ -53,14 +47,12 @@ class _AdminScreenState extends State<AdminScreen> {
           itemCount: users.length,
           itemBuilder: (context, index) {
             final user = users[index];
-            final data = user.data() as Map<String, dynamic>;
             return ListTile(
-              leading: const CircleAvatar(child: Icon(Icons.person)),
-              title: Text(data['username'] ?? 'Sin nombre'),
-              subtitle: Text(user.id, style: const TextStyle(fontSize: 10)),
+              title: Text(user['username'] ?? 'Sin nombre'),
+              subtitle: Text(user.id),
               trailing: IconButton(
                 icon: const Icon(Icons.delete, color: Colors.red),
-                onPressed: () => _confirmAction('Eliminar Usuario', '¿Confirmas eliminar a ${data['username']}?', () => _firestore.collection('users').doc(user.id).delete()),
+                onPressed: () => _deleteUser(user.id),
               ),
             );
           },
@@ -69,32 +61,37 @@ class _AdminScreenState extends State<AdminScreen> {
     );
   }
 
-  Widget _buildRoomsList() {
-    return StreamBuilder<QuerySnapshot>(
-      stream: _firestore.collection('rooms').snapshots(),
-      builder: (context, snapshot) {
-        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-        final rooms = snapshot.data!.docs;
-        return ListView.builder(
-          itemCount: rooms.length,
-          itemBuilder: (context, index) {
-            final room = rooms[index];
-            final data = room.data() as Map<String, dynamic>;
-            return ListTile(
-              leading: const Icon(Icons.chat),
-              title: Text(data['name'] ?? 'Sala sin nombre'),
-              trailing: IconButton(
-                icon: const Icon(Icons.delete, color: Colors.red),
-                onPressed: () => _confirmAction('Eliminar Sala', '¿Confirmas eliminar esta sala?', () => _chatService.deleteRoom(room.id)),
-              ),
-            );
-          },
-        );
-      },
+  Widget _buildRoomsTab() {
+    return Scaffold(
+      floatingActionButton: FloatingActionButton(
+        onPressed: _showCreateRoomDialog,
+        backgroundColor: Colors.orange,
+        child: const Icon(Icons.add, color: Colors.white),
+      ),
+      body: StreamBuilder<QuerySnapshot>(
+        stream: _firestore.collection('rooms').snapshots(),
+        builder: (context, snapshot) {
+          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+          final rooms = snapshot.data!.docs;
+          return ListView.builder(
+            itemCount: rooms.length,
+            itemBuilder: (context, index) {
+              final room = rooms[index];
+              return ListTile(
+                title: Text(room['name']),
+                trailing: IconButton(
+                  icon: const Icon(Icons.delete, color: Colors.red),
+                  onPressed: () => _deleteRoom(room.id),
+                ),
+              );
+            },
+          );
+        },
+      ),
     );
   }
 
-  Widget _buildReportsList() {
+  Widget _buildReportsTab() {
     return StreamBuilder<QuerySnapshot>(
       stream: _firestore.collection('reports').orderBy('timestamp', descending: true).snapshots(),
       builder: (context, snapshot) {
@@ -104,14 +101,12 @@ class _AdminScreenState extends State<AdminScreen> {
           itemCount: reports.length,
           itemBuilder: (context, index) {
             final report = reports[index];
-            final data = report.data() as Map<String, dynamic>;
             return Card(
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              margin: const EdgeInsets.all(8),
               child: ListTile(
-                title: Text('Reportado: ${data['reportedUserId']}'),
-                subtitle: Text('Motivo: ${data['reason']}'),
-                trailing: Text(data['status'], style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.orange)),
-                onTap: () => _showReportDetails(report.id, data),
+                title: Text('Reporte contra: ${report['reportedUsername']}'),
+                subtitle: Text('Motivo: ${report['reason']}\nPor: ${report['reporterName']}'),
+                isThreeLine: true,
               ),
             );
           },
@@ -120,40 +115,40 @@ class _AdminScreenState extends State<AdminScreen> {
     );
   }
 
-  void _confirmAction(String title, String message, VoidCallback onConfirm) {
+  void _showCreateRoomDialog() {
+    final controller = TextEditingController();
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
+        title: const Text('Crear Nueva Sala'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(labelText: 'Nombre de la sala'),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-          TextButton(onPressed: () { onConfirm(); Navigator.pop(context); }, child: const Text('Confirmar')),
+          ElevatedButton(
+            onPressed: () async {
+              if (controller.text.trim().isEmpty) return;
+              await _firestore.collection('rooms').add({
+                'name': controller.text.trim(),
+                'members': [], // Sala pública inicial sin miembros fijos
+                'createdAt': FieldValue.serverTimestamp(),
+              });
+              Navigator.pop(context);
+            }, 
+            child: const Text('Crear'),
+          ),
         ],
       ),
     );
   }
 
-  void _showReportDetails(String reportId, Map<String, dynamic> data) {
-     showModalBottomSheet(
-       context: context,
-       builder: (context) => Container(
-         padding: const EdgeInsets.all(24),
-         child: Column(
-           mainAxisSize: MainAxisSize.min,
-           children: [
-             const Text('Detalles del Reporte', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-             const SizedBox(height: 16),
-             Text('Denunciante: ${data['reporterId']}'),
-             Text('Sala: ${data['roomId']}'),
-             const SizedBox(height: 16),
-             ElevatedButton(onPressed: () async {
-               await _firestore.collection('reports').doc(reportId).update({'status': 'resolved'});
-               Navigator.pop(context);
-             }, child: const Text('Marcar como Resuelto')),
-           ],
-         ),
-       ),
-     );
+  Future<void> _deleteUser(String userId) async {
+    await _firestore.collection('users').doc(userId).delete();
+  }
+
+  Future<void> _deleteRoom(String roomId) async {
+    await _firestore.collection('rooms').doc(roomId).delete();
   }
 }

@@ -5,6 +5,23 @@ class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
+  // Verificar si un nombre ya está registrado por OTRO usuario
+  Future<bool> isUsernameRegisteredByOther(String username) async {
+    final user = _auth.currentUser;
+    if (user == null) return false;
+
+    final result = await _firestore
+        .collection('users')
+        .where('username', isEqualTo: username)
+        .get();
+    
+    if (result.docs.isEmpty) return false;
+
+    // Si el nombre existe, verificamos si el dueño es el usuario actual
+    final ownerId = result.docs.first.id;
+    return ownerId != user.uid;
+  }
+
   Future<bool> isUsernameAvailable(String username) async {
     final result = await _firestore
         .collection('users')
@@ -15,13 +32,8 @@ class AuthService {
 
   Stream<User?> get userStream => _auth.authStateChanges();
 
-  Future<void> signInAnonymously() async {
-    try {
-      await _auth.signInAnonymously();
-    } catch (e) {
-      print('Error en signInAnonymously: $e');
-      rethrow;
-    }
+  Future<UserCredential> signInAnonymously() async {
+    return await _auth.signInAnonymously();
   }
 
   Future<void> updateProfile({String? username, String? status, String? photoUrl}) async {
@@ -39,39 +51,6 @@ class AuthService {
     }
   }
 
-  Future<void> setNickname(String targetUserId, String nickname) async {
-    final user = _auth.currentUser;
-    if (user != null) {
-      await _firestore
-          .collection('users')
-          .doc(user.uid)
-          .collection('nicknames')
-          .doc(targetUserId)
-          .set({'nickname': nickname});
-    }
-  }
-
-  Future<String?> getNickname(String targetUserId) async {
-    final user = _auth.currentUser;
-    if (user == null) return null;
-    final doc = await _firestore
-        .collection('users')
-        .doc(user.uid)
-        .collection('nicknames')
-        .doc(targetUserId)
-        .get();
-    return doc.exists ? doc['nickname'] : null;
-  }
-
-  Future<String?> getUsername(String userId) async {
-    try {
-      final doc = await _firestore.collection('users').doc(userId).get();
-      return doc.exists ? doc['username'] : 'Anónimo';
-    } catch (e) {
-      return 'Anónimo';
-    }
-  }
-
   Future<void> signOut() async {
     final user = _auth.currentUser;
     if (user != null) {
@@ -83,18 +62,6 @@ class AuthService {
     await _auth.signOut();
   }
 
-  // Actualizar estado online
-  Future<void> updateOnlineStatus(bool isOnline) async {
-    final user = _auth.currentUser;
-    if (user != null) {
-      await _firestore.collection('users').doc(user.uid).update({
-        'isOnline': isOnline,
-        'lastSeen': FieldValue.serverTimestamp(),
-      });
-    }
-  }
-
-  // Obtener usuarios conectados
   Stream<List<Map<String, dynamic>>> getOnlineUsers() {
     return _firestore
         .collection('users')
@@ -104,26 +71,10 @@ class AuthService {
       return snapshot.docs.map((doc) {
         return {
           'uid': doc.id,
-          'username': doc['username'],
+          'username': doc['username'] ?? 'Anónimo',
           'lastSeen': doc['lastSeen'],
           'isOnline': doc['isOnline'],
-        };
-      }).toList();
-    });
-  }
-
-  // Obtener todos los usuarios
-  Stream<List<Map<String, dynamic>>> getAllUsers() {
-    final currentUser = _auth.currentUser;
-    return _firestore.collection('users').snapshots().map((snapshot) {
-      return snapshot.docs
-          .where((doc) => doc.id != currentUser?.uid)
-          .map((doc) {
-        return {
-          'uid': doc.id,
-          'username': doc['username'],
-          'lastSeen': doc['lastSeen'],
-          'isOnline': doc['isOnline'] ?? false,
+          'photoUrl': doc.data().containsKey('photoUrl') ? doc['photoUrl'] : null,
         };
       }).toList();
     });

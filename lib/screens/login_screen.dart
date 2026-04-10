@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../services/auth_service.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -9,8 +10,8 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final TextEditingController _usernameController = TextEditingController();
   final AuthService _auth = AuthService();
+  final TextEditingController _usernameController = TextEditingController();
   bool _isLoading = false;
 
   @override
@@ -19,203 +20,107 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  Future<void> _joinChat() async {
-    if (_usernameController.text.trim().isEmpty) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Por favor ingresa un nombre de usuario'),
-            behavior: SnackBarBehavior.floating,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
-      }
+  void _joinChat() async {
+    final username = _usernameController.text.trim();
+    if (username.isEmpty) {
+      _showError('Por favor ingresa un nombre');
       return;
     }
 
-    if (!mounted) return;
     setState(() => _isLoading = true);
 
     try {
-      // 1. Iniciar sesión primero para tener permisos de lectura en Firestore
+      // 1. Iniciar sesión anónima (ID de dispositivo persistente)
       await _auth.signInAnonymously();
-
-      // 2. Verificar disponibilidad después de estar autenticado
-      final isAvailable =
-          await _auth.isUsernameAvailable(_usernameController.text.trim());
-      if (!isAvailable) {
-        await _auth
-            .signOut(); // Si el nombre no está disponible, cerramos sesión
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                  'Este nombre de usuario ya está en uso. Por favor elige otro.'),
-              backgroundColor: Colors.orange,
-            ),
-          );
-        }
+      
+      // 2. Verificar si el nombre ya pertenece a alguien más
+      final isTaken = await _auth.isUsernameRegisteredByOther(username);
+      
+      if (isTaken) {
+        setState(() => _isLoading = false);
+        _showError('Este nombre ya está en uso por otro celular. Elige otro.');
         return;
       }
 
-      // 3. Crear el perfil del usuario
-      await _auth.updateProfile(username: _usernameController.text.trim());
+      // 3. Guardar el nombre vinculado a este ID único
+      await _auth.updateProfile(username: username);
+      
+      // La navegación se activará automáticamente por el StreamBuilder en main.dart
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+      setState(() => _isLoading = false);
+      _showError('Error al conectar: $e');
     }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.redAccent),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     return Scaffold(
       body: Container(
-        decoration: BoxDecoration(
+        decoration: const BoxDecoration(
           gradient: LinearGradient(
+            colors: [Color(0xFF6366F1), Color(0xFF4F46E5)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              colorScheme.primary,
-              colorScheme.primary.withOpacity(0.8),
-              colorScheme.secondary.withOpacity(0.6),
-            ],
-          ),
+          )
         ),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24.0),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  // Logo/Icon Area
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.2),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white.withOpacity(0.3)),
-                    ),
-                    child: const Icon(
-                      Icons.auto_awesome_rounded,
-                      size: 80,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  const Text(
-                    'DimeApp',
-                    style: TextStyle(
-                      fontSize: 40,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                      letterSpacing: -1,
-                    ),
-                  ),
-                  Text(
-                    'Conéctate con el mundo',
-                    style: TextStyle(
-                      fontSize: 16,
-                      color: Colors.white.withOpacity(0.8),
-                    ),
-                  ),
-                  const SizedBox(height: 48),
-
-                  // Login Card
-                  Card(
-                    color: Colors.white.withOpacity(0.9),
-                    elevation: 12,
-                    shadowColor: Colors.black26,
-                    child: Padding(
-                      padding: const EdgeInsets.all(32.0),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text(
-                            '¡Bienvenido!',
-                            style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.black87,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Elige un nombre para empezar',
-                            style: TextStyle(color: Colors.black54),
-                          ),
-                          const SizedBox(height: 32),
-                          TextField(
-                            controller: _usernameController,
-                            decoration: InputDecoration(
-                              labelText: 'Nombre de usuario',
-                              hintText: 'Ej. JuanPerez',
-                              filled: true,
-                              fillColor: Colors.grey.shade50,
-                              prefixIcon: Icon(Icons.person_outline,
-                                  color: colorScheme.primary),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide.none,
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide.none,
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(
-                                    color: colorScheme.primary, width: 2),
-                              ),
-                            ),
-                            enabled: !_isLoading,
-                          ),
-                          const SizedBox(height: 24),
-                          SizedBox(
-                            width: double.infinity,
-                            height: 56,
-                            child: ElevatedButton(
-                              onPressed: _isLoading ? null : _joinChat,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: colorScheme.primary,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              child: _isLoading
-                                  ? const CircularProgressIndicator(
-                                      color: Colors.white)
-                                  : const Text(
-                                      'Entrar ahora',
-                                      style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.bold),
-                                    ),
-                            ),
-                          ),
-                        ],
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(32),
+            child: Card(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              elevation: 12,
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.auto_awesome_rounded, size: 80, color: Color(0xFF6366F1)),
+                    const SizedBox(height: 16),
+                    const Text('DimeApp', style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, letterSpacing: -1)),
+                    const SizedBox(height: 8),
+                    const Text('Registra tu nombre único', style: TextStyle(color: Colors.grey)),
+                    const SizedBox(height: 40),
+                    TextField(
+                      controller: _usernameController,
+                      maxLength: 15,
+                      decoration: InputDecoration(
+                        labelText: 'Nombre de usuario',
+                        filled: true,
+                        fillColor: Colors.grey.shade50,
+                        prefixIcon: const Icon(Icons.person_outline),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 32),
-                  const Text(
-                    'Desarrollado con ❤️ por ChrizDev',
-                    style: TextStyle(color: Colors.white70, fontSize: 12),
-                  ),
-                ],
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 54,
+                      child: ElevatedButton(
+                        onPressed: _isLoading ? null : _joinChat,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF6366F1),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        child: _isLoading 
+                          ? const CircularProgressIndicator(color: Colors.white) 
+                          : const Text('Entrar Ahora', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Tu nombre quedará vinculado a este celular para siempre.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                    )
+                  ],
+                ),
               ),
             ),
           ),
